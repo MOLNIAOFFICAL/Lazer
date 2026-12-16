@@ -1,5 +1,5 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Lightning Laser Live</title><style>
+<title>Lightning Laser Live 3D</title><style>
 body{margin:0;background:#0d0d10;color:#eee;font:14px system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh}
 #stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
 canvas#view{max-width:100%;max-height:100%;touch-action:none}
@@ -24,36 +24,13 @@ const lerp=(a,b,t)=>a+(b-a)*t;
 const hash=n=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x)};
 const S={temp:.25};
 const HEAT=[[150,0,25],[255,10,20],[255,95,0],[255,190,60],[120,190,255]];
+
 function rgba(a,white=0){
   const x=S.temp*(HEAT.length-1),n=Math.min(HEAT.length-2,Math.floor(x));
   const c=HEAT[n].map((v,i)=>Math.round(lerp(lerp(v,HEAT[n+1][i],x-n),255,white)));
   return`rgba(${c[0]},${c[1]},${c[2]},${clamp(a)})`;
 }
 
-/* кусок луча от a до b (доли пути), край ходит волнами */
-function beam(c,p,q,a,b,w,phase,amp,style){
-  const dx=q[0]-p[0],dy=q[1]-p[1],len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len;
-  const m=Math.max(6,Math.min(60,Math.round(len*(b-a)/(w*.8||1)))),up=[],down=[];
-  for(let k=0;k<=m;k++){
-    const t=lerp(a,b,k/m),d=t*len/(w*1.6||1);
-    const half=w/2*(1+amp*(.6*Math.sin(d*2.1-phase*2.3)+.4*Math.sin(d*5.3-phase*3.7)));
-    const off=w*amp*.45*Math.sin(d*1.3-phase*1.9)*Math.min(1,t*5);
-    const x=p[0]+dx*t+nx*off,y=p[1]+dy*t+ny*off;
-    up.push([x+nx*half,y+ny*half]);down.push([x-nx*half,y-ny*half]);
-  }
-  c.fillStyle=style;c.beginPath();up.concat(down.reverse()).forEach((v,k)=>k?c.lineTo(v[0],v[1]):c.moveTo(v[0],v[1]));c.fill();
-  orb(c,lerp(p[0],q[0],b),lerp(p[1],q[1],b),w*1.4,.8,.7); // головка
-}
-/* витки энергии внутри луча */
-function strands(c,p,q,a,b,w,phase,style){
-  const dx=q[0]-p[0],dy=q[1]-p[1],len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len,m=48;
-  c.strokeStyle=style;c.lineWidth=Math.max(1,w*.09);
-  for(const s of [0,Math.PI]){
-    c.beginPath();
-    for(let k=0;k<=m;k++){const t=lerp(a,b,k/m),off=w*.36*Math.sin(t*len/(w*.9||1)-phase*4+s);c[k?'lineTo':'moveTo'](p[0]+dx*t+nx*off,p[1]+dy*t+ny*off)}
-    c.stroke();
-  }
-}
 const sprites=new Map();
 function orb(c,x,y,r,a,white=0){
   if(r<=0||a<=0)return;
@@ -66,17 +43,120 @@ function orb(c,x,y,r,a,white=0){
   }
   const old=c.globalAlpha;c.globalAlpha=old*clamp(a);c.drawImage(img,x-r,y-r,r*2,r*2);c.globalAlpha=old;
 }
-function line(c,a,b,w,style){c.strokeStyle=style;c.lineWidth=w;c.lineCap='round';c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke()}
 
+function line(c,a,b,w,style){
+  c.strokeStyle=style;c.lineWidth=w;c.lineCap='round';
+  c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke();
+}
+
+/* 3D-проекция точки (x, y, z) на экран. z = 1.0 — плоскость лица, z < 1 — ближе к камере, z > 1 — вглубь */
+function project3D(pt,cx,cy,focal){
+  const z=Math.max(0.12,pt[2]);
+  const scale=focal/z;
+  return {
+    x:cx+pt[0]*scale,
+    y:cy+pt[1]*scale,
+    s:scale,
+    z:z
+  };
+}
+
+/* Строим массив 3D-точек вдоль луча от глаза p0 в направлении dir на дистанцию maxDist */
+function build3DPath(p0,dir,a,b,baseR,phase,amp,steps,cx,cy,focal){
+  const pts=[];
+  let ux=-dir[2],uy=0,uz=dir[0];
+  let ul=Math.hypot(ux,uy,uz);
+  if(ul<1e-4){ux=1;uy=0;uz=0;ul=1;}
+  ux/=ul;uy/=ul;uz/=ul;
+  const vx=dir[1]*uz-dir[2]*uy;
+  const vy=dir[2]*ux-dir[0]*uz;
+  const vz=dir[0]*uy-dir[1]*ux;
+
+  for(let k=0;k<=steps;k++){
+    const t=lerp(a,b,k/steps);
+    const dist=t*3.2;
+    const d=dist/(baseR*12||1);
+    const wave1=Math.sin(d*2.1-phase*2.3);
+    const wave2=Math.cos(d*3.7-phase*3.1);
+    const wobble=baseR*amp*0.55*Math.min(1,t*4);
+
+    const wx=p0[0]+dir[0]*dist+(ux*wave1+vx*wave2)*wobble;
+    const wy=p0[1]+dir[1]*dist+(uy*wave1+vy*wave2)*wobble;
+    const wz=p0[2]+dir[2]*dist+(uz*wave1+vz*wave2)*wobble;
+
+    const pr=project3D([wx,wy,wz],cx,cy,focal);
+    const pulse=1+amp*(0.5*Math.sin(d*2.4-phase*2.5)+0.35*Math.sin(d*5.1-phase*3.9));
+    pr.r=Math.max(1,baseR*pr.s*pulse);
+    pr.t=t;
+    pts.push(pr);
+  }
+  return pts;
+}
+
+/* Отрисовка 3D-луча с перспективой и правильным перекрытием */
+function beam3D(c,pts,style,headWhite=0.7){
+  if(pts.length<2)return;
+  const segs=[];
+  for(let i=0;i<pts.length-1;i++){
+    segs.push({a:pts[i],b:pts[i+1],z:(pts[i].z+pts[i+1].z)*0.5});
+  }
+  segs.sort((s1,s2)=>s2.z-s1.z);
+
+  c.fillStyle=style;
+  for(const s of segs){
+    const p1=s.a,p2=s.b;
+    const dx=p2.x-p1.x,dy=p2.y-p1.y,len=Math.hypot(dx,dy)||1;
+    const nx=-dy/len,ny=dx/len;
+    c.beginPath();
+    c.moveTo(p1.x+nx*p1.r,p1.y+ny*p1.r);
+    c.lineTo(p2.x+nx*p2.r,p2.y+ny*p2.r);
+    c.lineTo(p2.x-nx*p2.r,p2.y-ny*p2.r);
+    c.lineTo(p1.x-nx*p1.r,p1.y-ny*p1.r);
+    c.closePath();
+    c.fill();
+  }
+  const end=pts[pts.length-1];
+  orb(c,end.x,end.y,end.r*1.5,0.85,headWhite);
+}
+
+/* 3D-спиральные витки вокруг луча */
+function strands3D(c,p0,dir,a,b,baseR,phase,style,cx,cy,focal){
+  let ux=-dir[2],uy=0,uz=dir[0];
+  let ul=Math.hypot(ux,uy,uz);
+  if(ul<1e-4){ux=1;uy=0;uz=0;ul=1;}
+  ux/=ul;uy/=ul;uz/=ul;
+  const vx=dir[1]*uz-dir[2]*uy,vy=dir[2]*ux-dir[0]*uz,vz=dir[0]*uy-dir[1]*ux;
+
+  const steps=44;
+  c.strokeStyle=style;
+  for(const s of [0,Math.PI]){
+    for(let k=0;k<steps;k++){
+      const t1=lerp(a,b,k/steps),t2=lerp(a,b,(k+1)/steps);
+      const getPt=t=>{
+        const dist=t*3.2,ang=dist/(baseR*8||1)-phase*4.2+s;
+        const rad=baseR*0.65*Math.min(1,t*6);
+        const wx=p0[0]+dir[0]*dist+(ux*Math.cos(ang)+vx*Math.sin(ang))*rad;
+        const wy=p0[1]+dir[1]*dist+(uy*Math.cos(ang)+vy*Math.sin(ang))*rad;
+        const wz=p0[2]+dir[2]*dist+(uz*Math.cos(ang)+vz*Math.sin(ang))*rad;
+        return project3D([wx,wy,wz],cx,cy,focal);
+      };
+      const p1=getPt(t1),p2=getPt(t2);
+      c.lineWidth=Math.max(1,baseR*0.14*((p1.s+p2.s)*0.5));
+      c.beginPath();c.moveTo(p1.x,p1.y);c.lineTo(p2.x,p2.y);c.stroke();
+    }
+  }
+}
 
 let lm=null,stream=null,facing='user',W=720,H=1280,layer,glow,marks,face=null,lost=0,tap=null,held=false,angryOn=true,angry=false,angryT=0,calmT=0,anger=0,neutral=null,samples=[];
-let charge=0,head=0,tail=0,aim=null,last=0,frame=0,recorder=null;
+let charge=0,head=0,tail=0,aimDir=null,lastVidT=0,lastPerf=0,frame=0,recorder=null;
 const status=t=>$('status').textContent=t;
+
 function size(){
   const k=Math.min(1,1280/Math.max(video.videoWidth,video.videoHeight));
   W=Math.round(video.videoWidth*k/2)*2;H=Math.round(video.videoHeight*k/2)*2;
-  view.width=W;view.height=H;layer=make(W/2,H/2);glow=make(W/8,H/8);marks=make(W/2,H/2);face=aim=tap=null;
+  view.width=W;view.height=H;layer=make(W/2,H/2);glow=make(W/8,H/8);marks=make(W/2,H/2);face=aimDir=tap=null;
 }
+
 async function model(){
   if(lm)return;status('Качаю модель лица...');
   const base='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
@@ -84,22 +164,25 @@ async function model(){
   const opt=d=>({baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',delegate:d},runningMode:'VIDEO',numFaces:1,outputFaceBlendshapes:true});
   try{lm=await V.FaceLandmarker.createFromOptions(fs,opt('GPU'))}catch(e){lm=await V.FaceLandmarker.createFromOptions(fs,opt('CPU'))}
 }
+
 async function camera(){
   if(stream)stream.getTracks().forEach(t=>t.stop());
   stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}},audio:false});
   video.srcObject=stream;await video.play();size();
 }
+
 $('start').onclick=async()=>{
   $('start').disabled=true;
-  try{await camera();await model();status('Смотри спокойно 1 секунду: калибровка...');$('rec').disabled=false;requestAnimationFrame(loop)}
+  try{await camera();await model();status('Смотри спокойно 1 секунду: калибровка...');$('rec').disabled=false;lastPerf=performance.now();requestAnimationFrame(loop)}
   catch(e){status('Не вышло: '+(e.name==='NotAllowedError'?'нет доступа к камере':e.message));$('start').disabled=false}
 };
+
 $('flip').onclick=async()=>{if(!stream||recorder)return;facing=facing==='user'?'environment':'user';try{await camera()}catch(e){status('Вторая камера не открылась')}};
 const hold=v=>e=>{e.preventDefault();held=v;$('fire').classList.toggle('on',v)};
 $('fire').onpointerdown=hold(true);$('fire').onpointerup=$('fire').onpointercancel=$('fire').onpointerleave=hold(false);
 $('angry').onclick=()=>{angryOn=!angryOn;angry=false;$('angry').classList.toggle('on',angryOn)};
 $('calib').onclick=()=>{neutral=null;samples=[];status('Смотри спокойно 1 секунду...')};
-/* злость по мимике: нахмуренные брови, прищур, сморщенный нос, относительно спокойного лица */
+
 function mood(cats){
   if(!cats)return;
   const v={};for(const c of cats)v[c.categoryName]=c.score;
@@ -113,79 +196,180 @@ function mood(cats){
   const d=now.map((x,k)=>clamp((x-neutral[k])/Math.max(.2,(1-neutral[k])*.6)));
   anger=lerp(anger,clamp(d[0]*.6+d[1]*.4+d[2]*.25),.4);
 }
-view.onpointerdown=e=>{const r=view.getBoundingClientRect(),p=[(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height];
-  tap=tap&&Math.hypot(p[0]-tap[0],p[1]-tap[1])<W*.07?null:p};
+
+view.onpointerdown=e=>{
+  const r=view.getBoundingClientRect(),p=[(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height];
+  tap=tap&&Math.hypot(p[0]-tap[0],p[1]-tap[1])<W*.07?null:p;
+};
 
 function track(now,mirror){
   const res=lm.detectForVideo(video,now),f=(res.faceLandmarks||[])[0];
   if(!f){if(++lost>5){face=null;anger=0;angry=false}return}
   lost=0;
   const p=i=>[(mirror?1-f[i].x:f[i].x)*W,f[i].y*H],d=(a,b)=>Math.hypot(p(a)[0]-p(b)[0],p(a)[1]-p(b)[1]);
-  const eyes=[[468,159,145,33,133],[473,386,374,362,263]].map(([c,t,b,l,r])=>({x:p(c)[0],y:p(c)[1],r:d(l,r)/2,open:clamp((d(t,b)/(d(l,r)||1)-.08)/.12)}));
-  if(face)eyes.forEach((e,s)=>{const o=face.eyes[s],t=clamp(Math.hypot(e.x-o.x,e.y-o.y)/(e.r*.5),.35,1); // дрожь гасим, резкие движения не тормозим
-    e.x=lerp(o.x,e.x,t);e.y=lerp(o.y,e.y,t);e.r=lerp(o.r,e.r,.4)});
-  // куда повёрнута голова: смещение носа от середины между скулами и по вертикали
-  const n=p(1),l=p(234),r=p(454),top=p(10),chin=p(152),fw=Math.abs(r[0]-l[0])||1,fh=Math.abs(chin[1]-top[1])||1;
-  const yaw=(n[0]-(l[0]+r[0])/2)/fw,pitch=(n[1]-(top[1]+chin[1])/2)/fh-.08;
-  const mx=(eyes[0].x+eyes[1].x)/2,my=(eyes[0].y+eyes[1].y)/2;
-  face={eyes,look:[mx+yaw*W*3.2,my+H*.22+pitch*H*2.6]};
+  const focal=Math.max(W,H)*0.9;
+  const cx=W*0.5,cy=H*0.5;
+
+  const lCheek=p(234),rCheek=p(454),top=p(10),chin=p(152),nose=p(1);
+  const fw=Math.hypot(rCheek[0]-lCheek[0],rCheek[1]-lCheek[1])||1;
+  const fh=Math.hypot(chin[0]-top[0],chin[1]-top[1])||1;
+  const faceZ=clamp((Math.min(W,H)*0.36)/fw,0.45,2.4);
+
+  const eyes=[[468,159,145,33,133],[473,386,374,362,263]].map(([c,t,b,l,r])=>{
+    const ec=p(c),el=p(l),er=p(r);
+    const ew=d(l,r)||1;
+    const gazeX=((ec[0]-(el[0]+er[0])*0.5)/ew)*2.2;
+    const gazeY=((ec[1]-(el[1]+er[1])*0.5)/ew)*2.2;
+    return {
+      x:ec[0],y:ec[1],r:ew/2,
+      open:clamp((d(t,b)/ew-.08)/.12),
+      gazeX,gazeY
+    };
+  });
+
+  if(face)eyes.forEach((e,s)=>{
+    const o=face.eyes[s],t=clamp(Math.hypot(e.x-o.x,e.y-o.y)/(e.r*.5),.35,1);
+    e.x=lerp(o.x,e.x,t);e.y=lerp(o.y,e.y,t);e.r=lerp(o.r,e.r,.4);
+    e.gazeX=lerp(o.gazeX,e.gazeX,.4);e.gazeY=lerp(o.gazeY,e.gazeY,.4);
+  });
+
+  const midX=(lCheek[0]+rCheek[0])*0.5,midY=(top[1]+chin[1])*0.5;
+  const yaw=clamp(((nose[0]-midX)/fw)*2.6,-1.35,1.35);
+  const pitch=clamp(((nose[1]-midY)/fh-0.06)*2.6,-1.25,1.25);
+
+  const avgGazeX=(eyes[0].gazeX+eyes[1].gazeX)*0.5;
+  const avgGazeY=(eyes[0].gazeY+eyes[1].gazeY)*0.5;
+  const totalYaw=clamp(yaw+avgGazeX*0.35,-1.45,1.45);
+  const totalPitch=clamp(pitch+avgGazeY*0.35,-1.35,1.35);
+
+  const cp=Math.cos(totalPitch);
+  let dx=Math.sin(totalYaw)*cp;
+  let dy=Math.sin(totalPitch);
+  let dz=-Math.cos(totalYaw)*cp;
+  const dl=Math.hypot(dx,dy,dz)||1;
+  dx/=dl;dy/=dl;dz/=dl;
+
+  eyes.forEach(e=>{
+    e.p3=[(e.x-cx)*faceZ/focal,(e.y-cy)*faceZ/focal,faceZ];
+    e.r3=(e.r*faceZ)/focal;
+  });
+
+  face={eyes,dir:[dx,dy,dz],z:faceZ,focal,cx,cy};
   mood(res.faceBlendshapes&&res.faceBlendshapes[0]&&res.faceBlendshapes[0].categories);
 }
 
 function loop(now){
   requestAnimationFrame(loop);
-  if(video.readyState<2||video.currentTime===last)return;
-  if(Math.abs(video.videoWidth/video.videoHeight-W/H)>.01)size(); // повернули телефон
-  const dt=1/30;last=video.currentTime;frame++;
+  if(video.readyState<2||video.currentTime===lastVidT)return;
+  if(Math.abs(video.videoWidth/video.videoHeight-W/H)>.01)size();
+  const dt=clamp((now-lastPerf)/1000,0.005,0.1);
+  lastPerf=now;lastVidT=video.currentTime;frame++;
   const mirror=facing==='user';
   track(now,mirror);
+
   const pw=$('pw').value/100,force=$('force').value/100;S.temp=$('temp').value/100;
-  // включается, если злое лицо держится 0.15 с; гаснет после 0.25 с спокойного
   const limit=.75-$('sens').value/100*.6;
   if(anger>(angry?limit*.7:limit)){angryT+=dt;calmT=0}else{calmT+=dt;angryT=0}
   if(angryT>.15)angry=true;if(calmT>.25)angry=false;
   const pct=Math.round(anger*100);$('meter').value=pct;$('lvl').textContent=pct;
-  const firing=!!face&&(held||(angryOn&&angry));
-  charge=clamp(charge+(firing?dt/.5:-dt/.35));
-  if(firing){if(tail>0){head=0;tail=0}if(charge>=1)head=clamp(head+dt/.2)}
-  else if(head>0){tail+=dt/.2;if(tail>=1){head=0;tail=0}}
-  if(face){const t=tap||face.look;aim=aim?[lerp(aim[0],t[0],.4),lerp(aim[1],t[1],.4)]:t.slice()}
-  const u=Math.min(W,H),hit=head>=1&&tail<1&&aim;
 
+  const firing=!!face&&(held||(angryOn&&angry));
+  charge=clamp(charge+(firing?dt/.45:-dt/.35));
+  if(firing){if(tail>0){head=0;tail=0}if(charge>=1)head=clamp(head+dt/.18)}
+  else if(head>0){tail+=dt/.18;if(tail>=1){head=0;tail=0}}
+
+  if(face){
+    let targetDir=face.dir;
+    if(tap){
+      const mx=(face.eyes[0].p3[0]+face.eyes[1].p3[0])*0.5;
+      const my=(face.eyes[0].p3[1]+face.eyes[1].p3[1])*0.5;
+      const mz=face.z;
+      const tz=0.35;
+      const tx=(tap[0]-face.cx)*tz/face.focal;
+      const ty=(tap[1]-face.cy)*tz/face.focal;
+      let vx=tx-mx,vy=ty-my,vz=tz-mz;
+      const vl=Math.hypot(vx,vy,vz)||1;
+      targetDir=[vx/vl,vy/vl,vz/vl];
+    }
+    if(!aimDir)aimDir=targetDir.slice();
+    else{
+      aimDir[0]=lerp(aimDir[0],targetDir[0],0.42);
+      aimDir[1]=lerp(aimDir[1],targetDir[1],0.42);
+      aimDir[2]=lerp(aimDir[2],targetDir[2],0.42);
+      const l=Math.hypot(aimDir[0],aimDir[1],aimDir[2])||1;
+      aimDir[0]/=l;aimDir[1]/=l;aimDir[2]/=l;
+    }
+  }
+
+  const u=Math.min(W,H);
   g.globalCompositeOperation='source-over';
   g.save();if(mirror){g.translate(W,0);g.scale(-1,1)}g.drawImage(video,0,0,W,H);g.restore();
 
-  // след: копится на отдельном слое и постепенно выцветает (держится за экран, не за фон)
+  let hitPt=null,hitScale=1;
+  if(face&&head>=1&&tail<1&&aimDir){
+    const mx=(face.eyes[0].p3[0]+face.eyes[1].p3[0])*0.5;
+    const my=(face.eyes[0].p3[1]+face.eyes[1].p3[1])*0.5;
+    const mz=face.z;
+    let hitDist=2.2;
+    if(aimDir[2]<-0.15){
+      hitDist=Math.min(2.2,(mz-0.16)/(-aimDir[2]));
+    }
+    const hp=project3D([mx+aimDir[0]*hitDist,my+aimDir[1]*hitDist,mz+aimDir[2]*hitDist],face.cx,face.cy,face.focal);
+    hitPt=[hp.x,hp.y];
+    hitScale=clamp(hp.s/face.focal,0.3,4.5);
+  }
+
   const m=marks.getContext('2d');
   m.globalCompositeOperation='destination-out';m.fillStyle='rgba(0,0,0,.015)';m.fillRect(0,0,W/2,H/2);m.globalCompositeOperation='source-over';
-  if(hit&&force>0){
-    const x=aim[0]/2,y=aim[1]/2,r=u*(.008+.014*pw),gr=m.createRadialGradient(x,y,0,x,y,r);
+  if(hitPt&&force>0){
+    const x=hitPt[0]/2,y=hitPt[1]/2,r=u*(.008+.014*pw)*Math.min(2.2,hitScale),gr=m.createRadialGradient(x,y,0,x,y,r);
     gr.addColorStop(0,`rgba(10,4,2,${.6*force})`);gr.addColorStop(1,'rgba(10,4,2,0)');m.fillStyle=gr;m.fillRect(x-r,y-r,r*2,r*2);
   }
   g.drawImage(marks,0,0,W,H);
 
   const c=layer.getContext('2d');c.setTransform(.5,0,0,.5,0,0);c.clearRect(0,0,W,H);c.globalCompositeOperation='lighter';
+
   if(face&&charge>0)face.eyes.forEach((e,s)=>{
     const vis=clamp(e.open*4);if(vis<=0)return;
     const a=charge*vis,fl=1+(hash(frame+s)-.5)*.2;
-    if(head>0&&aim){
-      const w=Math.max(2,e.r*(.3+1.5*pw))*fl,ph=frame/30*24+s*2,q=[e.x,e.y];
-      beam(c,q,aim,tail,head,w*2.1,ph*.6,.14,rgba(.2*vis));
-      beam(c,q,aim,tail,head,w*1.25,ph,.2,rgba(.75*vis));
-      beam(c,q,aim,tail,head,w*.55,ph*1.4,.3,rgba(vis,.6));
-      beam(c,q,aim,tail,head,w*.22,ph*1.8,.35,rgba(vis,.95));
-      strands(c,q,aim,tail,head,w,ph,rgba(.8*vis,.75));
+    if(head>0&&aimDir){
+      let maxB=head;
+      if(aimDir[2]<-0.05){
+        const maxDist=(e.p3[2]-0.14)/(-aimDir[2]);
+        maxB=Math.min(head,clamp(maxDist/3.2,0.02,1));
+      }
+      if(maxB>tail){
+        const baseR=Math.max(0.004,e.r3*(0.28+1.3*pw))*fl;
+        const ph=frame/30*24+s*2;
+        const steps=26;
+
+        const ptsOuter=build3DPath(e.p3,aimDir,tail,maxB,baseR*2.1,ph*.6,.14,steps,face.cx,face.cy,face.focal);
+        const ptsMid=build3DPath(e.p3,aimDir,tail,maxB,baseR*1.25,ph,.2,steps,face.cx,face.cy,face.focal);
+        const ptsCore=build3DPath(e.p3,aimDir,tail,maxB,baseR*.55,ph*1.4,.28,steps,face.cx,face.cy,face.focal);
+        const ptsHot=build3DPath(e.p3,aimDir,tail,maxB,baseR*.22,ph*1.8,.32,steps,face.cx,face.cy,face.focal);
+
+        beam3D(c,ptsOuter,rgba(.2*vis),0.3);
+        beam3D(c,ptsMid,rgba(.75*vis),0.6);
+        beam3D(c,ptsCore,rgba(vis,.6),0.85);
+        beam3D(c,ptsHot,rgba(vis,.95),1.0);
+        strands3D(c,e.p3,aimDir,tail,maxB,baseR,ph,rgba(.8*vis,.75),face.cx,face.cy,face.focal);
+      }
     }
-    orb(c,e.x,e.y,e.r*(1.2+2.2*pw)*fl,a,0);orb(c,e.x,e.y,e.r*.7,a,.9);
+    orb(c,e.x,e.y,e.r*(1.2+2.2*pw)*fl,a,0);
+    orb(c,e.x,e.y,e.r*.7,a,.9);
   });
-  if(hit){
-    orb(c,aim[0],aim[1],u*(.05+.09*pw),1,.6);orb(c,aim[0],aim[1],u*.03,1,1);
+
+  if(hitPt){
+    const hr=u*(.05+.09*pw)*Math.min(2.5,hitScale);
+    orb(c,hitPt[0],hitPt[1],hr,1,.6);
+    orb(c,hitPt[0],hitPt[1],hr*0.45,1,1);
     for(let k=0;k<Math.round(force*40);k++){
-      const age=(frame+Math.floor(hash(k)*14))%14,seed=k*31+frame-age,t=age/30,an=hash(seed)*6.283,sp=u*(.2+.6*hash(seed+1));
-      const at=tt=>[aim[0]+Math.cos(an)*sp*tt,aim[1]+Math.sin(an)*sp*tt+u*tt*tt];
-      line(c,at(Math.max(0,t-.03)),at(t),Math.max(1,u*.004),rgba(1-age/14,.65));
+      const age=(frame+Math.floor(hash(k)*14))%14,seed=k*31+frame-age,t=age/30,an=hash(seed)*6.283,sp=u*(.2+.6*hash(seed+1))*Math.min(2,hitScale);
+      const at=tt=>[hitPt[0]+Math.cos(an)*sp*tt,hitPt[1]+Math.sin(an)*sp*tt+u*tt*tt];
+      line(c,at(Math.max(0,t-.03)),at(t),Math.max(1,u*.004*Math.min(2,hitScale)),rgba(1-age/14,.65));
     }
   }
+
   if(charge>0){
     g.globalCompositeOperation='lighter';
     g.drawImage(layer,0,0,W,H);
@@ -202,8 +386,10 @@ $('rec').onclick=async()=>{
   const parts=[];recorder=new MediaRecorder(out,{mimeType:type,videoBitsPerSecond:12e6});
   recorder.ondataavailable=e=>parts.push(e.data);
   recorder.onstop=()=>{
-    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(parts,{type}));
-    a.download='laser_live.'+(type.includes('mp4')?'mp4':'webm');a.click();
+    const url=URL.createObjectURL(new Blob(parts,{type}));
+    const a=document.createElement('a');a.href=url;
+    a.download='laser_live_3d.'+(type.includes('mp4')?'mp4':'webm');a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),10000);
     out.getAudioTracks().forEach(t=>t.stop());recorder=null;$('rec').textContent='⏺ Запись';$('rec').classList.remove('on');
   };
   recorder.start();$('rec').textContent='⏹ Стоп';$('rec').classList.add('on');
