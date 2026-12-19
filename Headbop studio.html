@@ -1,0 +1,585 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><title>Headbop studio</title>
+<meta name="claude:search" content="Интерактивный генератор headbop-анимаций: загружаешь фото с человеком и то же фото без человека, страница сама вырезает и режет его на части, расставляешь скелет и крутишь ползунки темпа, интенсивности, головы, рук, ног, сжатия и растяжения, камеры и аксессуаров. Картинка деформируется сеткой без дыр между частями. Похоже на TikTok headbop эдиты и Google headbop.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{
+  /* Студийный пульт: чёрный + жёлтая молния. Слева сцена, справа пульт ползунков. */
+  --bg:#f5f3ec; --panel:#ffffff; --line:#dedacb; --fg:#17160f; --mut:#6b685b;
+  --acc:#d9a900; --acc-ink:#15130a; --chip:#ece9dd; --stage:#e4e0d2;
+  --f-display:"Space Grotesk",system-ui,sans-serif; --f-body:"Inter",system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0e0e0c; --panel:#171714; --line:#2b2b26; --fg:#f3f1e8; --mut:#a09d90;
+  --acc:#ffd60a; --acc-ink:#15130a; --chip:#22221e; --stage:#080807; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e0e0c; --panel:#171714; --line:#2b2b26; --fg:#f3f1e8; --mut:#a09d90;
+  --acc:#ffd60a; --acc-ink:#15130a; --chip:#22221e; --stage:#080807; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:14px/1.45 var(--f-body);
+  padding-block:16px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{font:700 26px/1.1 var(--f-display);margin:0;letter-spacing:-.01em}
+header{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+#status{color:var(--mut);font-size:13px;min-height:1.4em}
+.layout{display:flex;flex-direction:column;gap:12px}
+.stage{display:contents}
+.cwrap{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;box-shadow:0 10px 0 var(--bg);background:var(--stage);border:1px solid var(--line);border-radius:10px;overflow:hidden;line-height:0;max-height:40vh;display:flex;justify-content:center}
+.cwrap canvas{display:block;max-width:100%;max-height:inherit;width:auto;height:auto;touch-action:none}
+@media(min-width:900px){
+  .layout{display:grid;gap:16px;grid-template-columns:minmax(0,1fr) 430px;align-items:start}
+  .stage{display:block;position:sticky;top:16px}
+  .cwrap{position:relative;top:auto;box-shadow:none;max-height:calc(100vh - 150px)}
+}
+.empty{position:absolute;inset:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:2px dashed var(--line);border-radius:8px;color:var(--fg);cursor:pointer;text-align:center;line-height:1.4;font-size:13px}
+.empty b{font:700 20px var(--f-display)}
+.empty span{color:var(--mut)}
+.empty:hover{border-color:var(--acc)}
+#ov{position:absolute;inset:0;margin:auto;pointer-events:none}
+#ov.on{pointer-events:auto;cursor:crosshair}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+@media(min-width:900px){.chips{margin-top:10px}.tools{margin-top:8px}}
+.chip,.btn{appearance:none;border:1px solid var(--line);background:var(--chip);color:var(--fg);font:500 13px var(--f-body);
+  padding:7px 12px;border-radius:99px;cursor:pointer}
+.chip[aria-pressed="true"],.btn.on{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+.chip:disabled{opacity:.35;cursor:not-allowed}
+.chip:focus-visible,.btn:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.btn{border-radius:8px}
+.tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.panel{display:flex;flex-direction:column;gap:10px;min-width:0}
+details{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:0 14px}
+summary{cursor:pointer;font:700 14px var(--f-display);padding:12px 0;list-style:none;display:flex;justify-content:space-between}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"▾";color:var(--mut)}
+details[open] summary::after{content:"▴"}
+.rows{padding-bottom:12px;display:flex;flex-direction:column;gap:10px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 120px 42px;gap:10px;align-items:center;font-size:13px}
+@media(min-width:420px){.row{grid-template-columns:minmax(0,1fr) 170px 42px}}
+.row input[type=range]{width:100%;accent-color:var(--acc);min-width:0}
+.row output{text-align:right;font-variant-numeric:tabular-nums;color:var(--mut)}
+.hint{color:var(--mut);font-size:12px;margin:0 0 6px}
+.checks{display:flex;flex-wrap:wrap;gap:6px 14px;padding-bottom:12px}
+.checks label{display:flex;gap:6px;align-items:center;font-size:13px}
+.zone{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:8px}
+.zone .top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:600}
+.zone input[type=text]{background:transparent;border:0;border-bottom:1px dashed var(--line);color:var(--fg);font:600 13px var(--f-body);width:60%}
+textarea{width:100%;min-height:70px;background:var(--chip);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px;font:12px monospace}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+
+<header><h1>Headbop studio</h1><span id="status">Загружаю…</span></header>
+<div class="layout">
+  <section class="stage" aria-label="Сцена">
+    <div class="cwrap"><canvas id="gl"></canvas><canvas id="ov"></canvas><label class="empty" id="empty" for="file"><b>Загрузи фото</b><span>с человеком, затем фон без него</span></label></div>
+    <div class="chips" id="presets"></div>
+    <div class="tools">
+      <label class="btn">Фото с человеком<input id="file" type="file" accept="image/*" hidden></label>
+      <label class="btn">Фон без человека<input id="plate" type="file" accept="image/*" hidden></label>
+      <label class="btn">Трек<input id="track" type="file" accept="audio/*" hidden></label>
+      <button class="btn" id="tap">Тап-темп</button>
+      <button class="btn" id="skel" aria-pressed="false">Скелет</button>
+      <button class="btn" id="auto">Авто-скелет</button>
+      <button class="btn" id="rec">Запись WebM</button>
+    </div>
+  </section>
+  <section class="panel" id="panel">
+    <details open><summary>Позы</summary><div class="rows"><p class="hint">Пресеты зависят от фото: если руки или ноги не в кадре, их позы гаснут.</p><div class="chips" id="poses" style="margin:0"></div>
+      <div class="checks" id="vis"></div></div></details>
+  </section>
+</div>
+
+<script>
+(()=>{
+const $=s=>document.querySelector(s);
+/* ---------------- слайдеры ---------------- */
+const SLIDERS=[
+ {g:'Вырезка человека',open:1,it:[['thr','Чувствительность',4,120,30],['shrink','Сжать край px',0,8,1],['soft','Мягкость края px',0,8,2]]},
+ {g:'Бит',open:1,it:[['bpm','Темп (BPM)',60,200,128],['intensity','Интенсивность',0,200,100],['snap','Резкость удара',0,100,60],['wave','Волна по цепочке',0,100,30],['sway','Качание влево-вправо',0,100,35],['shakeAll','Тряска (всё тело)',0,100,20]]},
+ {g:'Сжатие и растяжение',open:1,it:[['squash','Сжатие вниз на бит',0,40,10],['stretch','Растяжка вверх (отдача)',0,40,8],['vol','Сохранение объёма',0,100,70]]},
+ {g:'Голова',it:[['nod','Кивок вниз',0,40,12],['tilt','Наклон на бит °',0,30,6],['shake','Тряска',0,100,0],['headLag','Задержка головы',0,100,20]]},
+ {g:'Лицо (эксперимент)',it:[['blink','Моргание',0,100,0],['mouth','Рот открывается',0,100,0]]},
+ {g:'Корпус',it:[['lean','Наклон корпуса °',0,30,5],['shrug','Плечи вниз',0,30,6],['breath','Дыхание',0,100,30],['shakeBody','Тряска корпуса',0,100,0]]},
+ {g:'Руки',it:[['armL','Плечо левое °',0,60,12],['armR','Плечо правое °',0,60,12],['elbowL','Локоть левый °',0,80,16],['elbowR','Локоть правый °',0,80,16],['hand','Кисти °',0,80,12],['fingers','Пальцы (дрожь)',0,100,10],['shakeArms','Тряска рук',0,100,0]]},
+ {g:'Ноги',it:[['thigh','Бёдра °',0,40,6],['knee','Колени °',0,60,8],['foot','Ступни °',0,50,6],['shakeLegs','Тряска ног',0,100,0]]},
+ {g:'Камера',it:[['zoom','Zoom pulse %',0,15,3],['roll','Camera roll °',0,10,0],['bump','Camera bump',0,40,0],['camShake','Camera shake',0,100,0]]},
+ {g:'Сетка',it:[['grab','Захват тела %',50,220,100],['hold','Фон держится %',0,100,30]]}
+];
+const V={},DEF={};SLIDERS.forEach(g=>g.it.forEach(([id,,,,d])=>{V[id]=d;DEF[id]=d}));
+V.mirror=0;
+const PRESETS={
+ Chill:{bpm:92,intensity:70,snap:25,wave:40,nod:10,tilt:4,lean:3,squash:6,stretch:4,zoom:2,bump:0,shake:0},
+ Hype:{bpm:150,intensity:130,snap:85,wave:20,nod:22,tilt:10,shake:20,lean:8,squash:16,stretch:12,zoom:7,roll:2,bump:10,armL:22,armR:22},
+ Metal:{bpm:170,intensity:140,snap:95,wave:10,nod:30,tilt:14,shake:45,lean:16,squash:8,stretch:3,zoom:5,bump:18},
+ Jelly:{bpm:110,intensity:100,snap:30,wave:90,squash:30,stretch:22,vol:100,armL:22,armR:22,elbowL:30,elbowR:30,hand:28,fingers:30,knee:16}
+};
+
+/* ---------------- скелет ---------------- */
+const BONES={
+ torso:{p:'hip',e:'neck',par:null,g:'body'},
+ head:{p:'neck',e:'top',par:'torso',g:'head'},
+ uaL:{p:'shL',e:'elL',par:'torso',g:'armL'},faL:{p:'elL',e:'wrL',par:'uaL',g:'armL'},haL:{p:'wrL',e:'tipL',par:'faL',g:'armL'},
+ uaR:{p:'shR',e:'elR',par:'torso',g:'armR'},faR:{p:'elR',e:'wrR',par:'uaR',g:'armR'},haR:{p:'wrR',e:'tipR',par:'faR',g:'armR'},
+ thL:{p:'hpL',e:'knL',par:null,g:'legL'},shnL:{p:'knL',e:'anL',par:'thL',g:'legL'},ftL:{p:'anL',e:'toeL',par:'shnL',g:'legL'},
+ thR:{p:'hpR',e:'knR',par:null,g:'legR'},shnR:{p:'knR',e:'anR',par:'thR',g:'legR'},ftR:{p:'anR',e:'toeR',par:'shnR',g:'legR'}
+};
+const NAMES=Object.keys(BONES);
+const GROUPS={head:'Голова',armL:'Рука Л',armR:'Рука П',legL:'Нога Л',legR:'Нога П'};
+const vis={head:1,armL:1,armR:1,legL:1,legR:1};
+const on=g=>g==='body'||vis[g];
+const SAMPLE_SK={top:[235,22],neck:[243,92],shL:[190,112],shR:[320,106],elL:[168,182],elR:[362,136],wrL:[162,128],wrR:[402,150],tipL:[165,102],tipR:[436,155],
+ hip:[265,222],hpL:[235,232],hpR:[305,232],knL:[158,320],knR:[372,318],anL:[180,412],anR:[372,446],toeL:[134,428],toeR:[404,462]};
+const SAMPLE_FACE={eyeL:[224,62],eyeR:[247,60],mouth:[238,79]};
+const TEMPLATE={top:[.5,.07],neck:[.5,.2],shL:[.42,.24],shR:[.58,.24],elL:[.38,.4],elR:[.62,.4],wrL:[.37,.55],wrR:[.63,.55],tipL:[.365,.62],tipR:[.635,.62],
+ hip:[.5,.55],hpL:[.46,.55],hpR:[.54,.55],knL:[.45,.75],knR:[.55,.75],anL:[.45,.93],anR:[.55,.93],toeL:[.43,.975],toeR:[.57,.975]};
+const TFACE={eyeL:[.47,.1],eyeR:[.53,.1],mouth:[.5,.155]};
+
+/* ---------------- состояние ---------------- */
+let W=480,H=480,img=null,sk={},face={},zones=[],pose={},poseCur={},poseId='rest';
+let playing=true,editing=false,live=0,beatPos=0,lastBeat=-1,lastHalf=-1,tsec=0;
+let ground=0,addZoneMode=false;
+let origData=null,plateData=null,layered=false,maskDirty=false,showMask=false,userSk=false,maskBox=null,out2,bufP2;
+const status=t=>{$('#status').textContent=t};
+
+/* ---------------- WebGL ---------------- */
+const cv=$('#gl'),ov=$('#ov');
+const gl=cv.getContext('webgl',{preserveDrawingBuffer:true,antialias:false});
+if(!gl){status('WebGL недоступен в этом браузере');return}
+const vs=`attribute vec2 aP;attribute vec2 aT;uniform vec2 uS;varying vec2 vT;void main(){vT=aT;gl_Position=vec4(aP.x/uS.x*2.0-1.0,1.0-aP.y/uS.y*2.0,0.0,1.0);}`;
+const fs=`precision mediump float;varying vec2 vT;uniform sampler2D uTex;uniform float uMask;void main(){vec4 c=texture2D(uTex,vT);if(uMask>.5){gl_FragColor=vec4(1.0,.15,.2,c.a*.65);}else{gl_FragColor=c;}}`;
+function sh(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);return o}
+const prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,vs));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(prog);gl.useProgram(prog);
+const aP=gl.getAttribLocation(prog,'aP'),aT=gl.getAttribLocation(prog,'aT'),uS=gl.getUniformLocation(prog,'uS'),uMask=gl.getUniformLocation(prog,'uMask');
+const tex=gl.createTexture(),texP=gl.createTexture(),texB=gl.createTexture();
+let N=0,COLS=0,ROWS=0,rest,uvs,out,bidx,bw,wbg,idxArr,bufP,bufT,bufI,nIdx=0;
+let zoneW=[],fEyeL,fEyeR,fMouth;
+
+function buildMesh(){
+  COLS=64;ROWS=Math.max(24,Math.min(96,Math.round(COLS*H/W)));
+  N=(COLS+1)*(ROWS+1);rest=new Float32Array(N*2);uvs=new Float32Array(N*2);out=new Float32Array(N*2);out2=new Float32Array(N*2);
+  for(let j=0;j<=ROWS;j++)for(let i=0;i<=COLS;i++){const k=j*(COLS+1)+i;rest[k*2]=i/COLS*W;rest[k*2+1]=j/ROWS*H;uvs[k*2]=i/COLS;uvs[k*2+1]=j/ROWS}
+  const ind=[];for(let j=0;j<ROWS;j++)for(let i=0;i<COLS;i++){const a=j*(COLS+1)+i,b=a+1,c=a+COLS+1,d=c+1;ind.push(a,c,b,b,c,d)}
+  idxArr=new Uint16Array(ind);nIdx=ind.length;
+  bufP=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bufP);gl.bufferData(gl.ARRAY_BUFFER,out.byteLength,gl.DYNAMIC_DRAW);
+  bufP2=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bufP2);gl.bufferData(gl.ARRAY_BUFFER,out.byteLength,gl.DYNAMIC_DRAW);
+  bufT=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bufT);gl.bufferData(gl.ARRAY_BUFFER,uvs,gl.STATIC_DRAW);
+  bufI=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,bufI);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,idxArr,gl.STATIC_DRAW);
+  bidx=new Uint8Array(N*4);bw=new Float32Array(N*4);wbg=new Float32Array(N);
+}
+
+/* ---------------- геометрия ---------------- */
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function segD(px,py,a,b){const dx=b.x-a.x,dy=b.y-a.y,l2=dx*dx+dy*dy||1;let t=((px-a.x)*dx+(py-a.y)*dy)/l2;t=Math.max(0,Math.min(1,t));return Math.hypot(px-(a.x+t*dx),py-(a.y+t*dy))}
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+function boneR(n){
+  const b=BONES[n],a=sk[b.p],e=sk[b.e],len=dist(a,e),S=Math.sqrt(W*H),gk=V.grab/100;
+  let r;
+  if(n==='torso')r=Math.max(.5*dist(sk.shL,sk.shR)*1.05,S*.07);
+  else if(n==='head')r=Math.max(len*.62,S*.05);
+  else if(n[0]==='h'&&n[1]==='a')r=clamp(len*.7,S*.03,S*.07);
+  else if(n[0]==='f'&&n[1]==='t')r=clamp(len*.8,S*.04,S*.08);
+  else if(n[0]==='t'&&n[1]==='h')r=clamp(len*.42,S*.05,S*.13);
+  else r=clamp(len*.38,S*.035,S*.12);
+  return r*gk;
+}
+function rebuildWeights(){
+  if(!N)return;
+  const bgW=.02+V.hold/100*.5;
+  const act=NAMES.filter(n=>on(BONES[n].g));
+  const R={};act.forEach(n=>R[n]=boneR(n));
+  const cand=new Array(act.length);
+  for(let j=0;j<=ROWS;j++)for(let i=0;i<=COLS;i++){
+    const k=j*(COLS+1)+i,x=rest[k*2],y=rest[k*2+1];
+    if(!layered&&(i===0||j===0||i===COLS||j===ROWS)){wbg[k]=1;for(let q=0;q<4;q++){bw[k*4+q]=0;bidx[k*4+q]=0}continue}
+    if(layered){let mn=1e9;for(let q=0;q<act.length;q++){const n=act[q],b=BONES[n],d=segD(x,y,sk[b.p],sk[b.e])/R[n];cand[q]=[d,NAMES.indexOf(n)];if(d<mn)mn=d}
+      for(let q=0;q<act.length;q++)cand[q][0]=Math.exp(-6*(cand[q][0]-mn))}
+    else for(let q=0;q<act.length;q++){const n=act[q],b=BONES[n],d=segD(x,y,sk[b.p],sk[b.e])/R[n];cand[q]=[Math.exp(-2*d*d),NAMES.indexOf(n)]}
+    cand.sort((u,v)=>v[0]-u[0]);
+    let tot=layered?1e-9:bgW;for(let q=0;q<4&&q<cand.length;q++)tot+=cand[q][0];
+    for(let q=0;q<4;q++){if(q<cand.length){bw[k*4+q]=cand[q][0]/tot;bidx[k*4+q]=cand[q][1]}else{bw[k*4+q]=0;bidx[k*4+q]=0}}
+    wbg[k]=layered?0:bgW/tot;
+    if(layered&&maskBox){const mg=.12*Math.min(W,H);let e=0;
+      if(maskBox.y1>=H-3)e=Math.max(e,clamp((y-(H-mg))/mg,0,1));
+      if(maskBox.x0<=2)e=Math.max(e,clamp((mg-x)/mg,0,1));
+      if(maskBox.x1>=W-3)e=Math.max(e,clamp((x-(W-mg))/mg,0,1));
+      if(maskBox.y0<=2)e=Math.max(e,clamp((mg-y)/mg,0,1));
+      if(e>0){e=e*e*(3-2*e);for(let q=0;q<4;q++)bw[k*4+q]*=1-e;wbg[k]=e}}
+  }
+  zoneW=zones.map(z=>{const f=new Float32Array(N);for(let k=0;k<N;k++){const d=Math.hypot(rest[k*2]-z.x,rest[k*2+1]-z.y)/z.r;f[k]=Math.exp(-2*d*d)}return f});
+  const hr=dist(sk.neck,sk.top)||40;
+  fEyeL=new Float32Array(N);fEyeR=new Float32Array(N);fMouth=new Float32Array(N);
+  const re=hr*.13,rm=hr*.22;
+  for(let k=0;k<N;k++){
+    const x=rest[k*2],y=rest[k*2+1];
+    let d=Math.hypot(x-face.eyeL.x,y-face.eyeL.y)/re;fEyeL[k]=Math.exp(-d*d);
+    d=Math.hypot(x-face.eyeR.x,y-face.eyeR.y)/re;fEyeR[k]=Math.exp(-d*d);
+    const dx=(x-face.mouth.x)/(rm*1.5),dy=(y-face.mouth.y)/(rm*2.2);fMouth[k]=Math.exp(-(dx*dx+dy*dy))*(y>face.mouth.y-rm*.5?1:Math.exp(-Math.pow((y-face.mouth.y+rm*.5)/rm,2)));
+  }
+  const ys=[sk.hip.y];['anL','anR','toeL','toeR'].forEach(n=>{if((n.endsWith('L')?vis.legL:vis.legR))ys.push(sk[n].y)});
+  ground=Math.min(H,Math.max(...ys));
+  zones.forEach(z=>{z.st=null});
+}
+
+/* ---------------- матрицы ---------------- */
+const mul=(A,B)=>[A[0]*B[0]+A[2]*B[1],A[1]*B[0]+A[3]*B[1],A[0]*B[2]+A[2]*B[3],A[1]*B[2]+A[3]*B[3],A[0]*B[4]+A[2]*B[5]+A[4],A[1]*B[4]+A[3]*B[5]+A[5]];
+function rotAbout(p,deg,s,tx,ty){const t=deg*Math.PI/180,c=Math.cos(t)*s,n=Math.sin(t)*s;return[c,n,-n,c,p.x-(c*p.x-n*p.y)+tx,p.y-(n*p.x+c*p.y)+ty]}
+const ap=(M,p)=>({x:M[0]*p.x+M[2]*p.y+M[4],y:M[1]*p.x+M[3]*p.y+M[5]});
+const fr=x=>x-Math.floor(x);
+function pulse(p,s){const a=.05+(1-s)*.3;if(p<a){const x=p/a;return 1-(1-x)*(1-x)}const x=(p-a)/(1-a);return 1-x*x*(3-2*x)}
+function bump(p,s){const a=.05+(1-s)*.3;if(p<a)return 0;return Math.sin(Math.PI*(p-a)/(1-a))}
+
+/* ---------------- позы ---------------- */
+const POSES={
+ rest:{label:'Исходная',need:[],t:{}},
+ up:{label:'Руки вверх',need:['armL','armR'],t:{uaL:-115,faL:-100,uaR:-65,faR:-80}},
+ down:{label:'Руки вниз',need:['armL','armR'],t:{uaL:97,faL:95,uaR:83,faR:85}},
+ tpose:{label:'Т-поза',need:['armL','armR'],t:{uaL:180,faL:180,uaR:0,faR:0}},
+ flex:{label:'Бицепс',need:['armL','armR'],t:{uaL:180,faL:-90,uaR:0,faR:-90}},
+ hips:{label:'Руки на поясе',need:['armL','armR'],t:{uaL:125,faL:45,uaR:55,faR:135}},
+ wide:{label:'Широкая стойка',need:['legL','legR'],t:{thL:118,shnL:98,thR:62,shnR:82}},
+ squat:{label:'Присед',need:['legL','legR'],t:{thL:150,shnL:90,thR:30,shnR:90}},
+ lL:{label:'Наклон влево',need:[],t:{torso:-104}},
+ lR:{label:'Наклон вправо',need:[],t:{torso:-76}},
+ hL:{label:'Голова влево',need:['head'],t:{head:-102}},
+ hR:{label:'Голова вправо',need:['head'],t:{head:-78}}
+};
+const restAng=n=>{const b=BONES[n],a=sk[b.p],e=sk[b.e];return Math.atan2(e.y-a.y,e.x-a.x)*180/Math.PI};
+const nrm=d=>{while(d>180)d-=360;while(d<-180)d+=360;return d};
+function solvePose(id){
+  const P=POSES[id],d={},acc={};
+  for(const n of NAMES){const b=BONES[n];const pa=b.par?acc[b.par]||0:0;let loc=0;
+    if(P.t[n]!==undefined&&on(b.g))loc=nrm(P.t[n]-restAng(n))-pa;
+    d[n]=loc;acc[n]=pa+loc}
+  return d;
+}
+function setPose(id){if(!img)return;poseId=id;pose=solvePose(id);renderPoseChips()}
+function poseOk(id){return POSES[id].need.every(g=>vis[g])}
+function renderPoseChips(){
+  const box=$('#poses');box.innerHTML='';
+  Object.keys(POSES).forEach(id=>{const b=document.createElement('button');b.className='chip';b.textContent=POSES[id].label;b.setAttribute('aria-pressed',id===poseId);b.disabled=!poseOk(id);b.onclick=()=>setPose(id);box.appendChild(b)});
+}
+
+/* ---------------- кадр ---------------- */
+let M={};
+function frame(dt){
+  const target=(playing&&!editing&&!showMask)?1:0;live+=(target-live)*Math.min(1,dt*7);
+  for(const n of NAMES)poseCur[n]=(poseCur[n]||0)+((pose[n]||0)-(poseCur[n]||0))*Math.min(1,dt*9);
+  const K=live*V.intensity/100,sp=V.snap/100,bp=beatPos,hs=H/480,dir=V.mirror?-1:1;
+  const lag=l=>V.wave/100*.14*l,P=d=>pulse(fr(bp-d),sp);
+  const vt=P(lag(0)),vh=P(lag(1)+V.headLag/100*.35),vu=P(lag(2)),vf=P(lag(3)),vhd=P(lag(4)),vl=P(lag(.5));
+  const sw=Math.sin(Math.PI*bp),fs=Math.sin(bp*Math.PI*8);
+  const SH=p=>K*(V.shakeAll+p)/100,fz=ph=>Math.sin(bp*Math.PI*8+ph);
+  const A={
+   torso:{r:K*(V.lean*vt*dir+V.sway/100*10*sw)+SH(V.shakeBody)*3*fz(.5),tx:SH(V.shakeBody)*3*hs*Math.sin(bp*Math.PI*9),s:1+V.breath/100*.02*Math.sin(tsec*1.7)*live},
+   head:{r:K*(V.tilt*vh*dir)+SH(V.shake)*6*fs,ty:K*V.nod*hs*vh,tx:-K*V.sway/100*6*hs*sw},
+   uaL:{r:K*V.armL*(vu-.4)+SH(V.shakeArms)*4*fz(1),ty:K*V.shrug*hs*vu},uaR:{r:-K*V.armR*(vu-.4)+SH(V.shakeArms)*4*fz(2),ty:K*V.shrug*hs*vu},
+   faL:{r:K*V.elbowL*(vf-.4)+SH(V.shakeArms)*5*fz(1.7)},faR:{r:-K*V.elbowR*(vf-.4)+SH(V.shakeArms)*5*fz(2.9)},
+   haL:{r:K*(V.hand*(vhd-.4)+V.fingers/100*8*fs)},haR:{r:-K*(V.hand*(vhd-.4)+V.fingers/100*8*fs)},
+   thL:{r:K*V.thigh*(vl-.4)+SH(V.shakeLegs)*3*fz(.8)},thR:{r:-K*V.thigh*(vl-.4)+SH(V.shakeLegs)*3*fz(2.1)},
+   shnL:{r:-K*V.knee*vl},shnR:{r:K*V.knee*vl},
+   ftL:{r:K*V.foot*(vl-.3)},ftR:{r:-K*V.foot*(vl-.3)}
+  };
+  const sq=V.squash/100,st=V.stretch/100;
+  const sy=Math.max(.5,1-sq*vt*K+st*bump(fr(bp-lag(0)),sp)*K),sx=Math.pow(sy,-V.vol/100);
+  const ax=sk.hip.x,ay=ground;
+  const ROOT=[sx,0,0,sy,ax*(1-sx),ay*(1-sy)];
+  M={};
+  for(const n of NAMES){const b=BONES[n],par=b.par?M[b.par]:ROOT;
+    if(!on(b.g)){M[n]=par;continue}
+    const a=A[n]||{};
+    M[n]=mul(par,rotAbout(sk[b.p],(poseCur[n]||0)+(a.r||0),a.s||1,a.tx||0,a.ty||0));}
+  const zst=zones.map(z=>{
+    const bm=M[z.bone]||ROOT,An=ap(bm,{x:z.x,y:z.y});
+    if(!z.st)z.st={x:An.x,y:An.y,vx:0,vy:0};
+    const k=60+z.spring*5,c=2*Math.sqrt(k)*.28,h=Math.min(dt,1/30)/2;
+    for(let q=0;q<2;q++){z.st.vx+=(k*(An.x-z.st.x)-c*z.st.vx)*h;z.st.vy+=(k*(An.y-z.st.y)-c*z.st.vy)*h;z.st.x+=z.st.vx*h;z.st.y+=z.st.vy*h}
+    return{ox:(z.st.x-An.x)*z.inertia/100,oy:(z.st.y-An.y)*z.inertia/100}});
+  // камера
+  const vc=pulse(fr(bp),sp),bi=Math.floor(bp);
+  const z=1+V.zoom/100*vc*K,th=V.roll*Math.PI/180*sw*K;
+  const cs2=K*V.camShake/100*6,cxs=Math.sin(bi*12.9898)*V.bump*vc*K+cs2*Math.sin(bp*Math.PI*17),cys=Math.cos(bi*78.233)*V.bump*vc*K+cs2*Math.cos(bp*Math.PI*13);
+  const cover=z*(Math.cos(Math.abs(th))+Math.sin(Math.abs(th)))+2*(Math.abs(cxs)+Math.abs(cys))/Math.min(W,H);
+  const cc=Math.cos(th)*cover,cs=Math.sin(th)*cover,cx=W/2,cy=H/2;
+  // глаза/рот
+  const hm=M.head;let eL,eR,mo;
+  if(vis.head){eL=ap(hm,face.eyeL);eR=ap(hm,face.eyeR);mo=ap(hm,face.mouth)}
+  const bl=vis.head?V.blink/100*K*(fr(bp/4)<.07?Math.sin(Math.PI*fr(bp/4)/.07):0):0;
+  const jaw=vis.head?V.mouth/100*K*Math.abs(Math.sin(Math.PI*bp*2))*dist(sk.neck,sk.top)*.14:0;
+  for(let k=0;k<N;k++){
+    const x=rest[k*2],y=rest[k*2+1];let w0=wbg[k],px=w0*x,py=w0*y;
+    for(let q=0;q<4;q++){const w=bw[k*4+q];if(w>0){const m=M[NAMES[bidx[k*4+q]]];px+=w*(m[0]*x+m[2]*y+m[4]);py+=w*(m[1]*x+m[3]*y+m[5])}}
+    for(let q=0;q<zst.length;q++){const f=zoneW[q][k];px+=zst[q].ox*f;py+=zst[q].oy*f}
+    if(bl>0){const a=fEyeL[k];if(a>.01)py=eL.y+(py-eL.y)*(1-.9*bl*a);const b=fEyeR[k];if(b>.01)py=eR.y+(py-eR.y)*(1-.9*bl*b)}
+    if(jaw>0&&fMouth[k]>.01)py+=jaw*fMouth[k];
+    const dx=px-cx,dy=py-cy;
+    out[k*2]=cx+cc*dx-cs*dy+cxs;out[k*2+1]=cy+cs*dx+cc*dy+cys;
+    if(layered){const ex=x-cx,ey=y-cy;out2[k*2]=cx+cc*ex-cs*ey+cxs;out2[k*2+1]=cy+cs*ex+cc*ey+cys}
+  }
+}
+function layer(buf,arr,tx,mk){
+  gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferSubData(gl.ARRAY_BUFFER,0,arr);gl.enableVertexAttribArray(aP);gl.vertexAttribPointer(aP,2,gl.FLOAT,false,0,0);
+  gl.bindBuffer(gl.ARRAY_BUFFER,bufT);gl.enableVertexAttribArray(aT);gl.vertexAttribPointer(aT,2,gl.FLOAT,false,0,0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,bufI);gl.uniform1f(uMask,mk);gl.bindTexture(gl.TEXTURE_2D,tx);gl.drawElements(gl.TRIANGLES,nIdx,gl.UNSIGNED_SHORT,0);
+}
+function draw(){
+  gl.viewport(0,0,cv.width,cv.height);gl.clearColor(.05,.05,.05,1);gl.clear(gl.COLOR_BUFFER_BIT);gl.uniform2f(uS,W,H);
+  if(layered){
+    gl.disable(gl.BLEND);layer(bufP2,out2,texB,0);
+    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);layer(bufP,out,texP,showMask?1:0);gl.disable(gl.BLEND);
+  }else layer(bufP,out,tex,0);
+}
+
+/* ---------------- звук и тайминг ---------------- */
+let ac=null,beatSnd=false,noiseBuf=null,audio=null,audioOn=false;
+function ensureAC(){if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();noiseBuf=ac.createBuffer(1,ac.sampleRate*.06,ac.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}if(ac.state==='suspended')ac.resume()}
+function kick(){const t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(42,t+.12);g.gain.setValueAtTime(.9,t);g.gain.exponentialRampToValueAtTime(.001,t+.28);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.3)}
+function hat(){const t=ac.currentTime,s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();s.buffer=noiseBuf;f.type='highpass';f.frequency.value=6500;g.gain.setValueAtTime(.18,t);g.gain.exponentialRampToValueAtTime(.001,t+.05);s.connect(f).connect(g).connect(ac.destination);s.start(t)}
+
+let lastT=performance.now();
+function loop(now){
+  const dt=Math.min(.05,(now-lastT)/1000);lastT=now;tsec+=dt;
+  if(playing&&!editing){
+    if(audioOn&&audio&&!audio.paused)beatPos=audio.currentTime*V.bpm/60;else beatPos+=dt*V.bpm/60;
+    const bi=Math.floor(beatPos),hi=Math.floor(beatPos*2);
+    if(beatSnd&&ac&&!audioOn){if(bi!==lastBeat)kick();else if(hi!==lastHalf&&hi%2===1)hat()}
+    lastBeat=bi;lastHalf=hi;
+  }
+  if(img){frame(dt);draw();if(ovDirty||editing)drawOv()}
+  requestAnimationFrame(loop);
+}
+
+/* ---------------- оверлей: скелет, лицо, зоны ---------------- */
+let ovDirty=true,drag=null;
+const octx=ov.getContext('2d');
+function allHandles(){
+  const h=[];
+  for(const k in sk){const g=jointGroup(k);if(on(g))h.push({kind:'sk',k,o:sk[k],c:'#ffd60a'})}
+  if(vis.head)for(const k in face)h.push({kind:'face',k,o:face[k],c:'#ffffff'});
+  zones.forEach((z,i)=>h.push({kind:'zone',k:i,o:z,c:'#37d6ff'}));
+  return h;
+}
+function jointGroup(k){if(k==='top')return'head';if(/L$/.test(k)){if(/^(sh|el|wr|tip)/.test(k))return'armL';if(/^(hp|kn|an|toe)/.test(k))return'legL'}if(/R$/.test(k)){if(/^(sh|el|wr|tip)/.test(k))return'armR';if(/^(hp|kn|an|toe)/.test(k))return'legR'}return'body'}
+function drawOv(){
+  ovDirty=false;octx.clearRect(0,0,ov.width,ov.height);
+  if(!editing&&!addZoneMode)return;
+  const u=W/Math.max(1,cv.getBoundingClientRect().width||W);
+  octx.lineWidth=2*u;octx.lineJoin='round';
+  for(const n of NAMES){const b=BONES[n];if(!on(b.g))continue;octx.strokeStyle='rgba(0,0,0,.6)';octx.lineWidth=5*u;octx.beginPath();octx.moveTo(sk[b.p].x,sk[b.p].y);octx.lineTo(sk[b.e].x,sk[b.e].y);octx.stroke();octx.strokeStyle='#ffd60a';octx.lineWidth=2*u;octx.stroke()}
+  zones.forEach(z=>{octx.strokeStyle='#37d6ff';octx.setLineDash([6*u,4*u]);octx.beginPath();octx.arc(z.x,z.y,z.r,0,7);octx.stroke();octx.setLineDash([])});
+  allHandles().forEach(h=>{octx.fillStyle=h.c;octx.strokeStyle='#000';octx.lineWidth=2*u;octx.beginPath();octx.arc(h.o.x,h.o.y,6*u,0,7);octx.fill();octx.stroke()});
+}
+function evPt(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*W,y:(e.clientY-r.top)/r.height*H,u:W/r.width}}
+ov.addEventListener('pointerdown',e=>{
+  const p=evPt(e);
+  if(addZoneMode){addZone(p.x,p.y);addZoneMode=false;ov.classList.toggle('on',editing);ovDirty=true;return}
+  let best=null,bd=18*p.u;allHandles().forEach(h=>{const d=Math.hypot(h.o.x-p.x,h.o.y-p.y);if(d<bd){bd=d;best=h}});
+  if(best){drag=best;ov.setPointerCapture(e.pointerId)}
+});
+ov.addEventListener('pointermove',e=>{if(!drag)return;const p=evPt(e);drag.o.x=clamp(p.x,0,W);drag.o.y=clamp(p.y,0,H);ovDirty=true;needRebuild=true});
+ov.addEventListener('pointerup',()=>{if(drag){userSk=true;maskDirty=true}drag=null;setPose(poseId)});
+let needRebuild=false;setInterval(()=>{if(needRebuild){needRebuild=false;rebuildWeights()}},60);
+setInterval(()=>{if(maskDirty&&layered){maskDirty=false;computeMask()}},150);
+
+/* ---------------- зоны-аксессуары ---------------- */
+function nearestBone(x,y){let best='torso',bd=1e9;NAMES.forEach(n=>{const b=BONES[n];if(!on(b.g))return;const d=segD(x,y,sk[b.p],sk[b.e]);if(d<bd){bd=d;best=n}});return best}
+function addZone(x,y,name,r){const z={name:name||('Аксессуар '+(zones.length+1)),x,y,r:r||Math.sqrt(W*H)*.07,bone:nearestBone(x,y),inertia:100,spring:40};zones.push(z);rebuildWeights();renderZones()}
+function renderZones(){
+  const box=$('#zones');if(!box)return;box.innerHTML='';
+  zones.forEach((z,i)=>{
+    const d=document.createElement('div');d.className='zone';
+    d.innerHTML=`<div class="top"><input type="text" value="${z.name.replace(/"/g,'')}" aria-label="Название"><button class="btn" data-del="${i}">Удалить</button></div>`+
+    [['inertia','Инерция %',0,300],['spring','Пружина',0,100],['r','Размер',8,Math.round(Math.sqrt(W*H)*.3)]].map(([k,l,a,b])=>`<label class="row"><span>${l}</span><input type="range" min="${a}" max="${b}" value="${Math.round(z[k])}" data-k="${k}"><output>${Math.round(z[k])}</output></label>`).join('');
+    d.querySelector('input[type=text]').oninput=e=>{z.name=e.target.value};
+    d.querySelectorAll('input[type=range]').forEach(r=>r.oninput=e=>{z[r.dataset.k]=+r.value;r.nextElementSibling.textContent=r.value;if(r.dataset.k==='r'){rebuildWeights();ovDirty=true}});
+    d.querySelector('[data-del]').onclick=()=>{zones.splice(i,1);rebuildWeights();renderZones();ovDirty=true};
+    box.appendChild(d)});
+}
+
+
+/* ---------------- вырезка человека по двум фото ---------------- */
+function boxBlurF(src,w,h,r){
+  if(r<=0)return src;const t=new Float32Array(w*h),o=new Float32Array(w*h),ps=new Float32Array(Math.max(w,h)+1);
+  for(let y=0;y<h;y++){ps[0]=0;for(let x=0;x<w;x++)ps[x+1]=ps[x]+src[y*w+x];for(let x=0;x<w;x++){const lo=Math.max(0,x-r),hi=Math.min(w-1,x+r);t[y*w+x]=(ps[hi+1]-ps[lo])/(hi-lo+1)}}
+  for(let x=0;x<w;x++){ps[0]=0;for(let y=0;y<h;y++)ps[y+1]=ps[y]+t[y*w+x];for(let y=0;y<h;y++){const lo=Math.max(0,y-r),hi=Math.min(h-1,y+r);o[y*w+x]=(ps[hi+1]-ps[lo])/(hi-lo+1)}}
+  return o;
+}
+function morph(m,w,h,r,er){
+  if(r<=0)return m;const t=new Uint8Array(w*h),o=new Uint8Array(w*h),ps=new Int32Array(Math.max(w,h)+1);
+  for(let y=0;y<h;y++){ps[0]=0;for(let x=0;x<w;x++)ps[x+1]=ps[x]+(m[y*w+x]?1:0);for(let x=0;x<w;x++){const lo=Math.max(0,x-r),hi=Math.min(w-1,x+r),c=ps[hi+1]-ps[lo];t[y*w+x]=er?(c===hi-lo+1?255:0):(c>0?255:0)}}
+  for(let x=0;x<w;x++){ps[0]=0;for(let y=0;y<h;y++)ps[y+1]=ps[y]+(t[y*w+x]?1:0);for(let y=0;y<h;y++){const lo=Math.max(0,y-r),hi=Math.min(h-1,y+r),c=ps[hi+1]-ps[lo];o[y*w+x]=er?(c===hi-lo+1?255:0):(c>0?255:0)}}
+  return o;
+}
+function upTex(t,data){gl.bindTexture(gl.TEXTURE_2D,t);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,W,H,0,gl.RGBA,gl.UNSIGNED_BYTE,data);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)}
+function computeMask(){
+  if(!origData||!plateData)return;
+  const n=W*H,o=origData.data,p=plateData.data;
+  // сдвиг цвета фона по рамке (ИИ часто чуть меняет цвета всего кадра)
+  const bd=[];for(let x=0;x<W;x++)for(let y=0;y<6&&y<H;y++){bd.push(y*W+x);bd.push((H-1-y)*W+x)}
+  for(let y=6;y<H-6;y++)for(let x=0;x<6;x++){bd.push(y*W+x);bd.push(y*W+W-1-x)}
+  const off=[0,0,0];for(let ch=0;ch<3;ch++){const a=new Int16Array(bd.length);for(let i=0;i<bd.length;i++)a[i]=o[bd[i]*4+ch]-p[bd[i]*4+ch];a.sort();off[ch]=a[a.length>>1]}
+  let D=new Float32Array(n);
+  for(let i=0;i<n;i++){const q=i*4;D[i]=Math.max(Math.abs(o[q]-p[q]-off[0]),Math.abs(o[q+1]-p[q+1]-off[1]),Math.abs(o[q+2]-p[q+2]-off[2]))}
+  D=boxBlurF(D,W,H,2);
+  let m=new Uint8Array(n);for(let i=0;i<n;i++)m[i]=D[i]>V.thr?255:0;
+  m=morph(morph(m,W,H,3,0),W,H,3,1);
+  // компоненты: оставить связанные со скелетом, иначе самую большую
+  const lab=new Int32Array(n),sizes=[0],q=new Int32Array(n);let nl=0;
+  for(let s=0;s<n;s++){if(!m[s]||lab[s])continue;nl++;let h0=0,t0=0;q[t0++]=s;lab[s]=nl;let sz=0;
+    while(h0<t0){const c=q[h0++];sz++;const x=c%W,y=(c-x)/W;
+      if(x>0&&m[c-1]&&!lab[c-1]){lab[c-1]=nl;q[t0++]=c-1}if(x<W-1&&m[c+1]&&!lab[c+1]){lab[c+1]=nl;q[t0++]=c+1}
+      if(y>0&&m[c-W]&&!lab[c-W]){lab[c-W]=nl;q[t0++]=c-W}if(y<H-1&&m[c+W]&&!lab[c+W]){lab[c+W]=nl;q[t0++]=c+W}}
+    sizes[nl]=sz}
+  const keep=new Uint8Array(nl+1);let seeded=false;
+  const pts=[];for(const k in sk){if(on(jointGroup(k)))pts.push(sk[k])}if(vis.head)for(const k in face)pts.push(face[k]);
+  pts.forEach(pt=>{const x=Math.round(pt.x),y=Math.round(pt.y);if(x>=0&&y>=0&&x<W&&y<H&&lab[y*W+x]){keep[lab[y*W+x]]=1;seeded=true}});
+  if(!seeded){let bi=0;for(let i=1;i<=nl;i++)if(sizes[i]>sizes[bi])bi=i;if(bi)keep[bi]=1}
+  for(let i=0;i<n;i++)m[i]=(lab[i]&&keep[lab[i]])?255:0;
+  // залить дыры внутри силуэта
+  const out=new Uint8Array(n);let h1=0,t1=0;
+  const push=c=>{if(!m[c]&&!out[c]){out[c]=1;q[t1++]=c}};
+  for(let x=0;x<W;x++){push(x);push((H-1)*W+x)}for(let y=0;y<H;y++){push(y*W);push(y*W+W-1)}
+  while(h1<t1){const c=q[h1++];const x=c%W,y=(c-x)/W;if(x>0)push(c-1);if(x<W-1)push(c+1);if(y>0)push(c-W);if(y<H-1)push(c+W)}
+  for(let i=0;i<n;i++)if(!m[i]&&!out[i])m[i]=255;
+  m=morph(m,W,H,Math.round(V.shrink),1);
+  const mf=new Float32Array(n);for(let i=0;i<n;i++)mf[i]=m[i]?1:0;
+  const al=boxBlurF(mf,W,H,Math.round(V.soft));
+  const pd=new Uint8Array(n*4);let x0=W,y0=H,x1=0,y1=0;
+  for(let i=0;i<n;i++){const j=i*4;pd[j]=o[j];pd[j+1]=o[j+1];pd[j+2]=o[j+2];const a=al[i];pd[j+3]=Math.round(a*255);if(a>.5){const x=i%W,y=(i-x)/W;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}}
+  maskBox=x1>x0?{x0,y0,x1,y1}:null;
+  upTex(texP,pd);
+}
+function fitSkeleton(){
+  const b=maskBox;if(!b)return;const bw=b.x1-b.x0,bh=b.y1-b.y0,cx=(b.x0+b.x1)/2,P=(x,y)=>({x,y});
+  if(b.y1>=H-3&&bh<1.7*bw){
+    const t=b.y0;sk.top=P(cx,t);sk.neck=P(cx,t+.7*bh);sk.shL=P(cx-.46*bw,t+.88*bh);sk.shR=P(cx+.46*bw,t+.88*bh);
+    sk.hip=P(cx,t+1.7*bh);sk.hpL=P(cx-.12*bw,t+1.7*bh);sk.hpR=P(cx+.12*bw,t+1.7*bh);
+    sk.elL=P(cx-.5*bw,t+1.25*bh);sk.elR=P(cx+.5*bw,t+1.25*bh);sk.wrL=P(cx-.5*bw,t+1.6*bh);sk.wrR=P(cx+.5*bw,t+1.6*bh);sk.tipL=P(cx-.5*bw,t+1.7*bh);sk.tipR=P(cx+.5*bw,t+1.7*bh);
+    sk.knL=P(cx-.12*bw,t+2.4*bh);sk.knR=P(cx+.12*bw,t+2.4*bh);sk.anL=P(cx-.12*bw,t+3*bh);sk.anR=P(cx+.12*bw,t+3*bh);sk.toeL=P(cx-.12*bw,t+3.1*bh);sk.toeR=P(cx+.12*bw,t+3.1*bh);
+    face.eyeL=P(cx-.14*bw,t+.3*bh);face.eyeR=P(cx+.14*bw,t+.3*bh);face.mouth=P(cx+.03*bw,t+.48*bh);
+    vis.head=1;vis.armL=vis.armR=vis.legL=vis.legR=0;
+  }else{
+    const my=f=>b.y0+(f-.07)/.905*bh,mx=f=>cx+(f-.5)/.27*bw*.5;
+    for(const k in TEMPLATE)sk[k]=P(mx(TEMPLATE[k][0]),my(TEMPLATE[k][1]));
+    for(const k in TFACE)face[k]=P(mx(TFACE[k][0]),my(TFACE[k][1]));
+    for(const g in vis)vis[g]=1;
+  }
+  document.querySelectorAll('#vis input').forEach(i=>i.checked=!!vis[i.dataset.g]);
+  rebuildWeights();setPose('rest');renderPoseChips();ovDirty=true;maskDirty=true;
+}
+function loadPlate(src){
+  if(!origData){status('Сначала загрузи фото с человеком.');return}
+  const im=new Image();
+  im.onload=()=>{
+    const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.drawImage(im,0,0,W,H);
+    plateData=x.getImageData(0,0,W,H);upTex(texB,plateData.data);
+    const warn=Math.abs((im.naturalWidth/im.naturalHeight)/(W/H)-1)>.02?' Пропорции фона отличаются от фото, я растянул его по кадру. Лучше загрузи фон того же размера.':'';
+    layered=true;
+    if(!userSk){computeMask();fitSkeleton()}else{rebuildWeights();computeMask()}
+    status((maskBox?'Человек вырезан. Включи «Показать маску» и подкрути чувствительность, если силуэт неровный.':'Маска пустая: фон совпал с фото. Загрузи фон, где человека действительно нет.')+warn);
+  };
+  im.src=src;
+}
+
+/* ---------------- загрузка картинки ---------------- */
+function loadImage(src,isSample){
+  const im=new Image();
+  im.onload=()=>{
+    let w=im.naturalWidth,h=im.naturalHeight;const mx=1280;if(Math.max(w,h)>mx){const s=mx/Math.max(w,h);w=Math.round(w*s);h=Math.round(h*s)}
+    const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(im,0,0,w,h);
+    $('#empty').hidden=true;img=c;W=w;H=h;cv.width=ov.width=w;cv.height=ov.height=h;
+    origData=c.getContext('2d').getImageData(0,0,w,h);layered=false;plateData=null;maskBox=null;userSk=false;
+    ov.style.width=cv.style.width='';ov.style.height='';
+    gl.bindTexture(gl.TEXTURE_2D,tex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    sk={};face={};
+    if(isSample){const s=w/480;for(const k in SAMPLE_SK)sk[k]={x:SAMPLE_SK[k][0]*s,y:SAMPLE_SK[k][1]*s};for(const k in SAMPLE_FACE)face[k]={x:SAMPLE_FACE[k][0]*s,y:SAMPLE_FACE[k][1]*s}}
+    else{for(const k in TEMPLATE)sk[k]={x:TEMPLATE[k][0]*w,y:TEMPLATE[k][1]*h};for(const k in TFACE)face[k]={x:TFACE[k][0]*w,y:TFACE[k][1]*h}}
+    zones=[];buildMesh();
+    if(isSample){const s=w/480;addZone(235*s,38*s,'Кепка',40*s);addZone(268*s,205*s,'Низ рубашки',48*s);zones[0].spring=30;zones[1].spring=55;rebuildWeights()}
+    rebuildWeights();setPose('rest');renderZones();ovDirty=true;beatPos=0;lastBeat=-1;
+    status(isSample?'Тестовый кадр. Загрузи своё фото с человеком, затем фон без человека.':'Фото загружено. Теперь нажми «Фон без человека» и выбери то же фото без человека.');
+  };
+  im.src=src;
+}
+
+/* ---------------- UI ---------------- */
+function buildUI(){
+  const panel=$('#panel');
+  SLIDERS.forEach(g=>{
+    const d=document.createElement('details');if(g.open)d.open=true;
+    d.innerHTML=`<summary>${g.g}</summary><div class="rows">`+g.it.map(([id,l,a,b,def])=>`<label class="row"><span>${l}</span><input type="range" id="s_${id}" min="${a}" max="${b}" value="${def}" step="1"><output id="o_${id}">${def}</output></label>`).join('')+(g.g==='Лицо (эксперимент)'?'<p class="hint">Глаза и рот двигаются сеткой на этом фото, без отдельных слоёв век. Точки лица тянутся в режиме «Скелет».</p>':'')+'</div>';
+    panel.appendChild(d);
+    g.it.forEach(([id])=>{const r=d.querySelector('#s_'+id),o=d.querySelector('#o_'+id);r.oninput=()=>{V[id]=+r.value;o.textContent=r.value;if(id==='grab'||id==='hold')needRebuild=true;if(id==='thr'||id==='shrink'||id==='soft')maskDirty=true}})
+  });
+  const cutBox=panel.querySelector('details:nth-of-type(2) .rows');
+  cutBox.insertAdjacentHTML('afterbegin','<p class="hint">Загрузи «Фото с человеком» и «Фон без человека» (то же кадрирование). Страница найдёт разницу, вырежет человека и разрежет по скелету. Тяни чувствительность, пока маска не ляжет по силуэту.</p>');
+  cutBox.insertAdjacentHTML('beforeend','<label class="checks" style="padding:0"><label><input type="checkbox" id="showmask"> Показать маску</label></label><div class="tools" style="margin:0"><button class="btn" id="fitsk">Подогнать скелет по маске</button></div>');
+  $('#showmask').onchange=e=>{showMask=e.target.checked};
+  $('#fitsk').onclick=()=>{if(!maskBox){status('Сначала загрузи фон без человека.');return}fitSkeleton();status('Скелет подогнан по маске. Проверь точки в режиме «Скелет».')};
+  const mir=document.createElement('details');
+  mir.innerHTML=`<summary>Аксессуары и мягкие части</summary><div class="rows"><p class="hint">Кепка, цепь, серьги, волосы, щёки, подол одежды. Тап по фото ставит зону. Она запаздывает за телом и пружинит.</p><div><button class="btn" id="addz">+ Добавить зону</button></div><div id="zones"></div></div>`;
+  panel.appendChild(mir);
+  const ex=document.createElement('details');
+  ex.innerHTML=`<summary>Настройки</summary><div class="rows"><label class="checks" style="padding:0"><label><input type="checkbox" id="mir"> Зеркалить наклоны</label></label><div><button class="btn" id="copy">Копировать настройки</button></div><textarea id="json" readonly placeholder="Здесь появятся настройки. Скинь их мне, и я отрендерю mp4."></textarea></div>`;
+  panel.appendChild(ex);
+  $('#mir').onchange=e=>{V.mirror=e.target.checked?1:0};
+  $('#addz').onclick=()=>{addZoneMode=true;ov.classList.add('on');ovDirty=true;status('Тапни по фото, куда поставить зону.')};
+  $('#copy').onclick=async()=>{const j=JSON.stringify({V,vis,sk,face,zones:zones.map(({name,x,y,r,bone,inertia,spring})=>({name,x,y,r,bone,inertia,spring})),pose:poseId,size:[W,H]});$('#json').value=j;try{await navigator.clipboard.writeText(j);status('Настройки скопированы.')}catch(e){$('#json').select();status('Выдели текст и скопируй вручную.')}};
+  // чекбоксы видимости
+  const vb=$('#vis');for(const g in GROUPS){const l=document.createElement('label');l.innerHTML=`<input type="checkbox" checked data-g="${g}"> ${GROUPS[g]} в кадре`;l.querySelector('input').onchange=e=>{vis[g]=e.target.checked?1:0;rebuildWeights();setPose(POSES[poseId]&&poseOk(poseId)?poseId:'rest');ovDirty=true};vb.appendChild(l)}
+  // верхние чипсы
+  const pc=$('#presets');
+  const mk=(t,f,toggle)=>{const b=document.createElement('button');b.className='chip';b.textContent=t;b.onclick=()=>f(b);pc.appendChild(b);return b};
+  const bPause=mk('Pause',b=>{playing=!playing;b.setAttribute('aria-pressed',!playing);b.textContent=playing?'Pause':'Play';if(playing&&audioOn&&audio)audio.play();else if(audio)audio.pause()});
+  mk('Beat sound',b=>{beatSnd=!beatSnd;b.setAttribute('aria-pressed',beatSnd);if(beatSnd)ensureAC()}).setAttribute('aria-pressed',false);
+  Object.keys(PRESETS).forEach(n=>mk(n,()=>applyPreset(PRESETS[n])));
+  mk('Reset',()=>applyPreset(DEF));
+}
+function applyPreset(p){for(const k in p){V[k]=p[k];const r=$('#s_'+k);if(r){r.value=p[k];$('#o_'+k).textContent=p[k]}}needRebuild=true}
+function setEditing(v){editing=v;$('#skel').setAttribute('aria-pressed',v);$('#skel').classList.toggle('on',v);ov.classList.toggle('on',v);ovDirty=true;if(v)status('Режим скелета: тяни жёлтые точки на суставы, белые на глаза и рот. Анимация на паузе.')}
+
+$('#skel').onclick=()=>setEditing(!editing);
+$('#plate').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>loadPlate(r.result);r.readAsDataURL(f)};
+$('#file').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>loadImage(r.result,false);r.readAsDataURL(f)};
+$('#track').onchange=e=>{const f=e.target.files[0];if(!f)return;if(audio)audio.pause();audio=new Audio(URL.createObjectURL(f));audio.loop=true;audioOn=true;ensureAC();audio.play().catch(()=>{});status('Трек загружен. Выставь BPM на слух или тап-темпом. Скажи, если нужна подгонка сдвига.')};
+let taps=[];$('#tap').onclick=()=>{const t=performance.now();if(taps.length&&t-taps[taps.length-1]>2000)taps=[];taps.push(t);if(taps.length>1){const iv=(taps[taps.length-1]-taps[0])/(taps.length-1);const b=clamp(Math.round(60000/iv),60,200);V.bpm=b;$('#s_bpm').value=b;$('#o_bpm').textContent=b;if(audio&&audioOn){beatPos=audio.currentTime*b/60}}};
+let recorder=null;$('#rec').onclick=()=>{
+  if(recorder){recorder.stop();return}
+  try{const st=cv.captureStream(30),mt=['video/webm;codecs=vp9','video/webm'].find(m=>MediaRecorder.isTypeSupported(m));const ch=[];recorder=new MediaRecorder(st,{mimeType:mt,videoBitsPerSecond:14e6});
+  recorder.ondataavailable=e=>ch.push(e.data);recorder.onstop=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(ch,{type:'video/webm'}));a.download='headbop.webm';a.click();recorder=null;$('#rec').textContent='Запись WebM';$('#rec').classList.remove('on');status('Если файл не скачался, открой страницу как локальный html-файл: в артефакте скачивание заблокировано.')};
+  recorder.start();$('#rec').textContent='Стоп';$('#rec').classList.add('on')}catch(e){status('Запись не поддерживается в этом браузере.')}};
+$('#auto').onclick=async()=>{
+  status('Ищу скелет… (нужен интернет, модель грузится с CDN)');
+  try{
+    const base='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+    const mod=await import(base+'/vision_bundle.mjs');
+    const fs=await mod.FilesetResolver.forVisionTasks(base+'/wasm');
+    const lm=await mod.PoseLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task'},runningMode:'IMAGE',numPoses:1});
+    const r=lm.detect(img);if(!r.landmarks.length)throw new Error('человек не найден');
+    const L=r.landmarks[0].map(p=>({x:p.x*W,y:p.y*H,v:p.visibility}));
+    const pair=(a,b)=>L[a].x<=L[b].x?[L[a],L[b]]:[L[b],L[a]];
+    const [sL,sR]=pair(11,12),[eL,eR]=pair(13,14),[wL,wR]=pair(15,16),[iL,iR]=pair(19,20),[hL,hR]=pair(23,24),[kL,kR]=pair(25,26),[aL,aR]=pair(27,28),[tL,tR]=pair(31,32);
+    const P=p=>({x:p.x,y:p.y}),mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+    sk.shL=P(sL);sk.shR=P(sR);sk.elL=P(eL);sk.elR=P(eR);sk.wrL=P(wL);sk.wrR=P(wR);sk.tipL=P(iL);sk.tipR=P(iR);
+    sk.hpL=P(hL);sk.hpR=P(hR);sk.hip=mid(hL,hR);sk.knL=P(kL);sk.knR=P(kR);sk.anL=P(aL);sk.anR=P(aR);sk.toeL=P(tL);sk.toeR=P(tR);
+    sk.neck=mid(sL,sR);const [ey1,ey2]=pair(2,5),mouth=mid(L[9],L[10]),em=mid(ey1,ey2);
+    face.eyeL=P(ey1);face.eyeR=P(ey2);face.mouth=mouth;
+    const fh=Math.hypot(em.x-mouth.x,em.y-mouth.y)*2.8,ux=(em.x-mouth.x)/(Math.hypot(em.x-mouth.x,em.y-mouth.y)||1),uy=(em.y-mouth.y)/(Math.hypot(em.x-mouth.x,em.y-mouth.y)||1);
+    sk.top={x:em.x+ux*fh*.9,y:em.y+uy*fh*.9};
+    const ok=(...i)=>i.every(j=>L[j].v>.5&&L[j].x>=0&&L[j].x<=W&&L[j].y>=0&&L[j].y<=H);
+    vis.head=ok(0)?1:0;
+    vis.armL=(wL.v>.5&&eL.v>.5)?1:0;vis.armR=(wR.v>.5&&eR.v>.5)?1:0;vis.legL=(kL.v>.5&&aL.v>.5)?1:0;vis.legR=(kR.v>.5&&aR.v>.5)?1:0;
+    document.querySelectorAll('#vis input').forEach(i=>i.checked=!!vis[i.dataset.g]);
+    zones.forEach(z=>{z.bone=nearestBone(z.x,z.y)});
+    userSk=true;maskDirty=true;rebuildWeights();setPose('rest');ovDirty=true;setEditing(true);status('Скелет найден. Проверь точки, подвинь если надо, и выключи «Скелет».');
+  }catch(e){status('Авто-скелет не сработал ('+(e&&e.message||e)+'). Расставь точки вручную в режиме «Скелет».')}
+};
+document.addEventListener('pointerdown',()=>{if(beatSnd)ensureAC()},{once:true});
+
+cv.width=ov.width=cv.height=ov.height=480;status('Загрузи фото с человеком.');
+buildUI();renderPoseChips();
+requestAnimationFrame(loop);
+window.__hb={V,vis,get sk(){return sk},setBeat:b=>{beatPos=b},setPlaying:p=>{playing=p},setEditing,setPose,get zones(){return zones},applyPreset};
+})();
+</script>
+</body></html>
